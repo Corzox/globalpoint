@@ -11,7 +11,7 @@ import { getAccountPlayers, getSession } from "../../data/wdfpData";
 import { generateDataHeaders } from "../../utils";
 import { summonParty } from "../../lib/coop";
 import { coopHost, coopPlayerInfo, coopPort, coopSummonSeconds, createCoopRoom, deleteCoopRoom, getCoopRoom, getHostRoom, roomPartnerParties } from "../../nya/coop";
-import { logHttp, notifyRoomDisbanded } from "../../coop/tcp";
+import { logHttp, notifyRoomDisbanded, requestRoomComs } from "../../coop/tcp";
 import { markActiveQuestCoop } from "./singleBattleQuest";
 import { CN_INTERNAL_HEADER, inCnRequest } from "../../lib/cnClient";
 
@@ -159,6 +159,7 @@ const routes = async (fastify: FastifyInstance) => {
             return { "com_id": index + 1, "rank": info.rank, "party": summonParty(partner.party, room.cn ? "map" : "list"), "degree_id": info.degreeId }
         }
         console.log(`[coop] Room ${room.roomNumber}: COM partners from parties ${partners.map(p => p.partyId).join(", ")}.`)
+        if (room.cn) requestRoomComs(room.roomNumber)
         return ok(reply, body.viewer_id, { "mate1": mate(0), "mate2": mate(1) })
     })
 

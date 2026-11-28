@@ -30,6 +30,10 @@ export interface CoopRoom {
     roomSequence: number
     /** The member entries sent to the game (host first, then COM partners). */
     mates: any[]
+    /** Whether the client requested COM partners before the host entered the room. */
+    comsRequested: boolean
+    /** Whether a delayed COM join broadcast is already pending. */
+    comsJoinPending: boolean
     hostConnectionId: string | null
     battleReady: Set<string>
     battleStarted: boolean
@@ -55,6 +59,8 @@ export function createCoopRoom(hostViewerId: number, hostPlayerId: number, categ
         hostEntryTime: Math.floor(Date.now() / 1000),
         roomSequence: ++roomSequence,
         mates: [],
+        comsRequested: false,
+        comsJoinPending: false,
         hostConnectionId: null,
         battleReady: new Set(),
         battleStarted: false,
@@ -216,5 +222,6 @@ export function partnerParties(playerId: number, currentPartyId: number, stageEl
     const strongest = strongestUnitsParty(playerId)
     const fill = [...others, ...current, ...(strongest ? [{ partyId: 0, party: strongest }] : [])]
     for (let i = 0; partners.length < 2 && fill.length > 0; i++) partners.push(fill[Math.min(i, fill.length - 1)])
+    if (partners.length === 1) partners.push(partners[0])
     return partners
 }

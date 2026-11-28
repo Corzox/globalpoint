@@ -192,16 +192,22 @@ function enter(client: Client, room: CoopRoom, enterData: any, partyId: unknown)
             sendToRoom(room.roomNumber, [1, [serverIds(room).StartRemainingTime, 2]])
         }, NPC_READY_DELAY_MS)
     }
+    if (room.comsRequested && room.mates.length === 1) enterComs(room)
     log(`room ${room.roomNumber}: host entered`)
 }
 
 /** EnterComs: the two COM partners join (after a short delay, as on the fork), then get ready. */
 function enterComs(room: CoopRoom): void {
-    if (room.state === 4) return
+    if (room.state === 4 || room.comsJoinPending || room.mates.some(mate => mate.comId)) return
     const host = hostMate(room)
     const info = coopPlayerInfo(room.hostPlayerId, room.hostViewerId)
     if (!host || info === null) return
     const partners = roomPartnerParties(room)
+    if (partners.length === 0) {
+        log(`room ${room.roomNumber}: no COM partner parties could be loaded`)
+        return
+    }
+    room.comsJoinPending = true
     // the partners copy the host's rank and title as the game shows them
     const shown = { ...info, rank: Number(host.rank) || info.rank, degreeId: Number(host.degreeId) || info.degreeId }
     const coms = partners.slice(0, 2).map((partner, index) => memberEntry(shown, partner.party, `${room.roomNumber}-npc-${index + 1}`, {
@@ -212,8 +218,11 @@ function enterComs(room: CoopRoom): void {
     log(`room ${room.roomNumber}: COM partners from parties ${partners.map(p => p.partyId).join(", ")}`)
 
     setTimeout(() => {
+        room.comsJoinPending = false
+        if (room.state === 4 || hostMate(room) !== host) return
         sendToRoom(room.roomNumber, [1, [1, room.mates]])
         setTimeout(() => {
+            if (room.state === 4 || hostMate(room) !== host) return
             for (const com of coms) {
                 com.state = [1]
                 sendToRoom(room.roomNumber, [1, [2, com.connectionId, [1]]])
@@ -226,11 +235,23 @@ function enterComs(room: CoopRoom): void {
     }, NPC_JOIN_DELAY_MS)
 }
 
+/** Requests the room's COM partners; safe to call from both CN /summon and the room protocol. */
+export function requestRoomComs(roomNumber: string): void {
+    const room = getCoopRoom(roomNumber)
+    if (!room) return
+    room.comsRequested = true
+    enterComs(room)
+}
+
 function roomMessage(client: Client, data: any[]): void {
     const room = getCoopRoom(client.roomNumber ?? "")
     if (!room) return
     if (data[0] !== 0) return // Broadcast/Send: there are no other players to pass them to
     const notify = Array.isArray(data[1]) ? data[1] : []
+    if (notify[0] === (room.cn ? 11 : 10)) {
+        requestRoomComs(room.roomNumber)
+        return
+    }
     switch (notify[0]) {
         case 0: enter(client, room, notify[1], notify[2]); break
         case 1: // Bye: the room connection is closing (also when switching to the battle)
@@ -280,8 +301,7 @@ function roomMessage(client: Client, data: any[]): void {
             }
             break
         }
-        case 10: enterComs(room); break // EnterComs
-        default: break // Suspend (5), Log (9)
+        default: break // Suspend (5), Log (9 globally, 10 on CN)
     }
 }
 
